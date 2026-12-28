@@ -6,13 +6,17 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 BASE_DIR = Path(__file__).resolve().parent
 INPUT_DIR = BASE_DIR / "input"
 OUTPUT_DIR = BASE_DIR / "output"
 LOG_DIR = BASE_DIR / "logs"
 DB_PATH = BASE_DIR / "metadata.db"
+
+# Git does not keep empty folders, so create them on startup
+INPUT_DIR.mkdir(exist_ok=True)
+OUTPUT_DIR.mkdir(exist_ok=True)
 
 # CloudWatch-like local logging
 LOG_DIR.mkdir(exist_ok=True)
@@ -63,13 +67,16 @@ def update_metadata(image_id, status, output_name=None, error=None):
 
 def add_watermark(image):
     """Add a simple text watermark while preserving RGB/RGBA compatibility."""
-    image = image.convert("RGB")
+    # Put transparent areas on white (a plain RGB conversion can turn them black)
+    image = image.convert("RGBA")
+    background = Image.new("RGBA", image.size, (255, 255, 255, 255))
+    image = Image.alpha_composite(background, image).convert("RGB")
     draw = ImageDraw.Draw(image)
     text = "PROCESSED"
     try:
         font = ImageFont.truetype("arial.ttf", max(16, image.width // 35))
     except OSError:
-        font = ImageFont.load_default()
+        font = ImageFont.load_default(size=max(16, image.width // 35))
     margin = max(10, image.width // 50)
     bbox = draw.textbbox((0, 0), text, font=font)
     x = image.width - (bbox[2] - bbox[0]) - margin
@@ -88,7 +95,8 @@ def process_image(task):
 
         with Image.open(source_path) as original:
             original.load()
-            processed = original.copy()
+            # Respect the camera rotation stored in phone photos
+            processed = ImageOps.exif_transpose(original)
         processed.thumbnail((800, 800))
         processed = add_watermark(processed)
 

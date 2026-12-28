@@ -5,3 +5,5 @@ venv/
 metadata.db
 logs/*.log
 .DS_Store
+input/
+output/
